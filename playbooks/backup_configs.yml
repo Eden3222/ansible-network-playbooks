@@ -1,0 +1,34 @@
+---
+# Pull running configs from all devices and save locally.
+# Run daily via cron for automated backups.
+
+- name: Backup Device Configurations
+  hosts: all
+  gather_facts: false
+  connection: network_cli
+
+  vars:
+    backup_dir: "../backups/{{ ansible_date_time.date }}"
+
+  tasks:
+    - name: Create backup directory
+      file:
+        path: "{{ backup_dir }}"
+        state: directory
+      delegate_to: localhost
+      run_once: true
+
+    - name: Pull running config
+      cisco.ios.ios_command:
+        commands: show running-config
+      register: config_output
+
+    - name: Save config to file
+      copy:
+        content: "{{ config_output.stdout[0] }}"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}.txt"
+      delegate_to: localhost
+
+    - name: Report
+      debug:
+        msg: "Backed up {{ inventory_hostname }} to {{ backup_dir }}/{{ inventory_hostname }}.txt"

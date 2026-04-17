@@ -1,0 +1,77 @@
+---
+# Apply security hardening baseline to all Cisco IOS devices.
+# Run with --check --diff first to preview changes.
+
+- name: Security Hardening Baseline
+  hosts: all
+  gather_facts: false
+  connection: network_cli
+
+  vars:
+    ntp_servers:
+      - 10.0.0.1
+      - 10.0.0.2
+    snmp_group: NETOPS
+    snmp_user: netops-user
+
+  tasks:
+    - name: Disable unused services
+      cisco.ios.ios_config:
+        lines:
+          - no service finger
+          - no ip http server
+          - no ip source-route
+          - no ip proxy-arp
+          - no ip directed-broadcast
+          - service password-encryption
+          - security passwords min-length 12
+
+    - name: Enforce SSH v2 only
+      cisco.ios.ios_config:
+        lines:
+          - ip ssh version 2
+          - ip ssh time-out 60
+          - ip ssh authentication-retries 3
+
+    - name: Disable telnet on VTY lines
+      cisco.ios.ios_config:
+        parents: "line vty 0 15"
+        lines:
+          - transport input ssh
+          - exec-timeout 10 0
+          - login local
+
+    - name: Configure NTP
+      cisco.ios.ios_ntp_global:
+        config:
+          servers:
+            - server: "{{ item }}"
+              prefer: "{{ true if loop.index == 1 else false }}"
+      loop: "{{ ntp_servers }}"
+
+    - name: Remove legacy SNMP community strings
+      cisco.ios.ios_config:
+        lines:
+          - no snmp-server community public
+          - no snmp-server community private
+
+    - name: Configure SNMPv3
+      cisco.ios.ios_config:
+        lines:
+          - "snmp-server group {{ snmp_group }} v3 priv"
+
+    - name: Set MOTD banner
+      cisco.ios.ios_banner:
+        banner: motd
+        text: |
+          AUTHORIZED ACCESS ONLY
+          Unauthorized access is prohibited and will be prosecuted.
+          All activity is monitored and logged.
+        state: present
+
+    - name: Enable logging
+      cisco.ios.ios_logging_global:
+        config:
+          buffered:
+            size: 16384
+            severity: informational

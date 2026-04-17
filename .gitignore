@@ -1,0 +1,5 @@
+backups/
+*.retry
+.env
+*.log
+vault_password_file

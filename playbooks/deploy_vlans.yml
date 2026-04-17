@@ -1,0 +1,37 @@
+---
+# Provision VLANs consistently across all switches.
+# Idempotent — safe to re-run without side effects.
+
+- name: Deploy VLANs
+  hosts: core_switches:access_switches
+  gather_facts: false
+  connection: network_cli
+
+  vars:
+    vlans:
+      - { id: "10", name: "MANAGEMENT" }
+      - { id: "20", name: "SERVERS" }
+      - { id: "30", name: "WORKSTATIONS" }
+      - { id: "40", name: "VOIP" }
+      - { id: "50", name: "PRINTERS" }
+      - { id: "99", name: "NATIVE_UNUSED" }
+      - { id: "100", name: "DMZ" }
+
+  tasks:
+    - name: Create VLANs
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: "{{ item.id }}"
+            name: "{{ item.name }}"
+            state: active
+        state: merged
+      loop: "{{ vlans }}"
+
+    - name: Verify VLANs exist
+      cisco.ios.ios_command:
+        commands: show vlan brief
+      register: vlan_output
+
+    - name: Print VLAN summary
+      debug:
+        msg: "{{ vlan_output.stdout_lines }}"
